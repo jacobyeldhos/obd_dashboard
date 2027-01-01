@@ -2,6 +2,8 @@
 
 Reads a petrol car through an ELM327 Bluetooth scanner (such as the MR FIX "OBD Advanced" v1.5) and explains the result in plain language: what is wrong, how urgent it is, and what to tell a mechanic.
 
+**Open it online: https://jacobyeldhos.github.io/obd_dashboard/** (Chrome or Edge on a laptop, Chrome 138 or newer on Android)
+
 It only reads. It cannot erase fault codes or change anything in the car. Scans stay in your browser.
 
 ## Start it on a laptop
@@ -34,10 +36,9 @@ To practise first, choose a simulated car on the same screen.
 
 Chrome 138 or newer on Android can talk to the scanner directly, without the scanner's own app. The phone connects to the scanner, not to the car's music Bluetooth, which carries no engine data. iPhones are not supported.
 
-Chrome only allows this on a secure page, so the phone needs one of these:
+Pair the scanner in the phone's Bluetooth settings, open the online link above in Chrome, and press **Connect**. You need internet to open the page.
 
-- **Through the laptop:** run `serve.py`, connect the phone by USB with USB debugging on, open `chrome://inspect` on the laptop, and forward port `8327` to `localhost:8327`. Then open http://localhost:8327 on the phone.
-- **Hosted:** publish the `app/` folder on any HTTPS static host.
+Scans are saved separately on each device and each address. Use **My car > Save a backup** and **Restore a backup** to move them.
 
 ## If it does not connect
 
@@ -52,7 +53,7 @@ The ranges are general ones for petrol engines without a turbo, not your maker's
 
 ## For developers
 
-Plain JavaScript modules in `app/`, with no build step and no dependencies. `npm test` runs all tests (Node 18+ and Python).
+Plain JavaScript modules in `app/`, with no build step and no dependencies. Every push to `main` is tested and published to GitHub Pages. `npm test` runs all tests (Node 18+ and Python).
 
 - `elm.js` scanner commands and decoding, `transports.js` Bluetooth links, `demo.js` simulated car
 - `signals.js` readings, `codes.js` fault code meanings, `analysis.js` limits and verdicts

@@ -30,6 +30,8 @@ const state = {
   profile: store.loadProfile(),
 };
 
+// The backup Bluetooth link needs serve.py, so it only exists when the page comes from this computer.
+const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
 const view = document.getElementById('view');
 const button = (label, onclick, kind = '', props = {}) => h('button', { type: 'button', class: kind, onclick, ...props }, label);
 const pill = (level, text = LEVELS[level].label) => h('span', { class: `pill ${level}` },
@@ -243,7 +245,7 @@ const symptomPicker = () => h('fieldset', { class: 'symptoms' },
       } }), h('span', {}, name))));
 
 function connectCard() {
-  const linux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+  const linux = isLocal && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
   const demo = h('select', { 'aria-label': 'Simulated car' }, Object.entries(DEMO_CARS).map(([id, car]) => h('option', { value: id }, car.name)));
   return h('section', { class: 'card' },
     h('h2', {}, 'Connect your scanner'),
@@ -574,5 +576,5 @@ function render() {
 addEventListener('beforeunload', (event) => { if (state.drive || state.checkup?.rows.length) event.preventDefault(); });
 render();
 try { state.scans = await store.listScans(); } catch { state.message = { text: 'This browser is blocking storage, so scans cannot be saved. A private window can cause this.', tone: 'error' }; }
-if (['localhost', '127.0.0.1'].includes(location.hostname)) state.bridges = await BridgeTransport.devices();
+if (isLocal) state.bridges = await BridgeTransport.devices();
 render();

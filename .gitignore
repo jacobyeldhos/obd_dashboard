@@ -1,0 +1,5 @@
+__pycache__/
+node_modules/
+# Exported scans contain your car's identity number
+obd-backup-*.json
+*.csv

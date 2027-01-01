@@ -6,7 +6,7 @@ import { h } from './dom.js';
 import { Elm } from './elm.js';
 import { SIGNALS, withUnit } from './signals.js';
 import * as store from './store.js';
-import { BridgeTransport, WebSerialTransport } from './transports.js';
+import { BleTransport, BridgeTransport, WebSerialTransport } from './transports.js';
 
 const TABS = { checkup: 'Check-up', live: 'Live', history: 'History', car: 'My car' };
 const KINDS = { checkup: 'Check-up', drive: 'Recorded drive', import: 'Imported file' };
@@ -252,15 +252,18 @@ function connectCard() {
     h('ol', { class: 'steps' },
       h('li', {}, 'Push the scanner into the OBD socket, usually under the dashboard near the steering wheel.'),
       h('li', {}, 'Turn the key to ON.'),
-      h('li', {}, 'The first time only: open this device\'s Bluetooth settings and pair the scanner. It is usually called OBDII. The PIN is normally 1234 or 0000.'),
-      h('li', {}, 'Press Connect and choose the scanner from the list.')),
+      h('li', {}, 'The first time only: open this device\'s Bluetooth settings and pair the scanner. It is usually called OBDII. The PIN is normally 1234 or 0000. It is normal if it then shows as not connected.'),
+      h('li', {}, 'Press Connect on this page and choose the scanner from the list. Allow nearby devices if asked.')),
     h('div', { class: 'actions' },
       WebSerialTransport.available
         ? button(state.connecting ? 'Connecting…' : 'Connect', () => connect('Scanner', () => WebSerialTransport.connect()), 'primary', { disabled: state.connecting })
-        : h('p', {}, 'This browser cannot reach the scanner. Open this page in Chrome or Edge. iPhones are not supported.')),
+        : !BleTransport.available && h('p', {}, 'This browser cannot reach the scanner. Open this page in an up-to-date Chrome or Edge, on a laptop or an Android phone.')),
     state.connecting && h('p', { class: 'muted', role: 'status' }, 'This can take up to 30 seconds while the scanner works out how to talk to your car.'),
-    linux && h('details', {}, h('summary', {}, 'Scanner not in the list, or Connect fails?'),
-      h('p', {}, 'Use this laptop\'s own Bluetooth link instead. Pair the scanner first, then pick it here.'),
+    BleTransport.available && h('details', { open: !WebSerialTransport.available }, h('summary', {}, 'Scanner not in the list? Try Low Energy'),
+      h('p', {}, 'Some scanners use Bluetooth Low Energy, which needs no pairing. The list shows every device nearby, so pick the one called OBDII or similar.'),
+      h('div', { class: 'actions' }, button('Connect with Low Energy', () => connect('Scanner', () => BleTransport.connect()), '', { disabled: state.connecting }))),
+    linux && h('details', {}, h('summary', {}, 'Connect fails? Use this laptop\'s own Bluetooth link'),
+      h('p', {}, 'Pair the scanner first, then pick it here.'),
       state.bridges.length
         ? h('div', { class: 'actions' }, state.bridges.map((d) => button(d.name, () => connect(d.name, () => BridgeTransport.connect(d.address)), '', { disabled: state.connecting })))
         : h('p', { class: 'muted' }, 'No paired Bluetooth devices found.'),

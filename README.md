@@ -36,7 +36,9 @@ To practise first, choose a simulated car on the same screen.
 
 Chrome 138 or newer on Android can talk to the scanner directly, without the scanner's own app. The phone connects to the scanner, not to the car's music Bluetooth, which carries no engine data. iPhones are not supported.
 
-Pair the scanner in the phone's Bluetooth settings, open the online link above in Chrome, and press **Connect**. You need internet to open the page.
+Pair the scanner in the phone's Bluetooth settings, open the online link above in Chrome, and press **Connect**. It is normal for the phone's settings to show the scanner as not connected. You need internet to open the page.
+
+If the scanner is not in Chrome's list, it may use Bluetooth Low Energy. Open **Scanner not in the list? Try Low Energy** and connect from there. This needs no pairing.
 
 Scans are saved separately on each device and each address. Use **My car > Save a backup** and **Restore a backup** to move them.
 
@@ -44,7 +46,8 @@ Scans are saved separately on each device and each address. Use **My car > Save 
 
 - Close phone apps that use the scanner. It accepts one device at a time.
 - Turn the key fully to ON, or start the engine.
-- On Linux, open "Scanner not in the list, or Connect fails?" under the Connect button. This uses the laptop's own Bluetooth link instead of Chrome's.
+- On Linux, open "Connect fails? Use this laptop's own Bluetooth link" under the Connect button. It appears when you start the dashboard with `serve.py`.
+- Chrome on Linux usually has Low Energy switched off, so that option may not appear there.
 - Some cars do not support OBD-II, mostly older ones, even if the socket fits.
 
 ## Limits

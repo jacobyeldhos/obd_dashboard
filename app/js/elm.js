@@ -214,6 +214,9 @@ export class Elm {
       stored, pending, permanent,
       kmWithLight: await number('21'),
       kmSinceCleared: await number('31'),
+      // These two count engine running time, so they work even when road speed is missing.
+      minutesWithLight: await number('4D'),
+      minutesSinceCleared: await number('4E'),
       freeze: stored.codes.length ? await this.#readFreezeFrame() : null,
       vin: await this.#readVin(),
     };

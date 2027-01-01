@@ -1,4 +1,4 @@
-import { analyse, headline, isRunning, judge, LEVELS, mechanicSummary, SYMPTOMS } from './analysis.js';
+import { analyse, headline, isRunning, judge, LEVELS, mechanicSummary, SYMPTOMS, timeline } from './analysis.js';
 import { lineChart } from './chart.js';
 import { parseCsv } from './csv.js';
 import { DEMO_CARS, DemoTransport } from './demo.js';
@@ -21,7 +21,7 @@ const state = {
   bridges: [],
   latest: {},
   recent: [],
-  symptoms: new Set(),
+  symptoms: new Set(store.loadSymptoms().filter((id) => id in SYMPTOMS)),
   checkup: null, // { step, rows, vehicle, measuring, until }
   drive: null, // the scan being recorded
   open: null, // the scan on screen
@@ -237,7 +237,10 @@ const symptomPicker = () => h('fieldset', { class: 'symptoms' },
   h('legend', {}, 'Have you noticed anything? (optional)'),
   Object.entries(SYMPTOMS).map(([id, { name }]) => h('label', {},
     h('input', { type: 'checkbox', checked: state.symptoms.has(id),
-      onchange: (event) => (event.target.checked ? state.symptoms.add(id) : state.symptoms.delete(id)) }), h('span', {}, name))));
+      onchange: (event) => {
+        if (event.target.checked) state.symptoms.add(id); else state.symptoms.delete(id);
+        store.saveSymptoms([...state.symptoms]);
+      } }), h('span', {}, name))));
 
 function connectCard() {
   const linux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
@@ -308,6 +311,19 @@ function symptomSection(scan, findings) {
   })));
 }
 
+function timelineSection(scan) {
+  const history = timeline(scan, state.profile);
+  if (!history) return null;
+  return h('section', {}, h('h2', {}, 'When did this start?'), h('article', { class: 'card finding' },
+    history.facts.length > 0 && h('dl', { class: 'facts' }, history.facts.map(([name, value]) => [h('dt', {}, name), h('dd', {}, value)])),
+    history.warning && h('p', {}, history.warning),
+    history.known
+      ? h('p', {}, 'Compare this with how much you have driven since your last service. If the fault is older, the service did not cause it. If it began right after, the service may well have caused it.')
+      : h('p', {}, 'This car does not report how long the light has been on.'),
+    h('p', {}, 'A scan cannot show whether something was done on purpose. A plug left loose after a service is a common, honest mistake. Before anyone touches the car, take photos of the sensor plug and keep this result with your bill.'),
+    !state.profile.serviceDate && h('p', { class: 'muted' }, 'Add your last service date under My car to include it here and in the mechanic summary.')));
+}
+
 function readingsSection(rows) {
   const keys = Object.keys(SIGNALS).filter((key) => !SIGNALS[key].hidden && rows.some((row) => row[key] !== undefined));
   if (!keys.length) return null;
@@ -352,6 +368,7 @@ function scanView(scan) {
         h('p', {}, `${KINDS[scan.kind]}, ${day(scan.createdAt)}${scan.vehicle?.status ? `. Engine warning light: ${scan.vehicle.status.light ? 'on' : 'off'}.` : ''}`))),
     problems.length > 0 && h('section', {}, h('h2', {}, 'What we found'), problems.map(findingCard)),
     symptomSection(scan, findings),
+    timelineSection(scan),
     notes.length > 0 && h('section', {}, h('h2', {}, 'Good to know'), notes.map(findingCard)),
     fine.length > 0 && h('section', {}, h('h2', {}, 'Looks fine'), h('ul', { class: 'card fine' }, fine.map((f) => h('li', {},
       h('span', { class: 'mark ok', 'aria-hidden': 'true' }, LEVELS.ok.icon), h('div', {}, h('strong', {}, f.title), h('p', {}, f.meaning), h('p', { class: 'muted' }, f.evidence)))))),
@@ -367,6 +384,7 @@ async function startDrive() {
   let vehicle;
   try { vehicle = await readVehicle(); } catch (error) { await disconnect(error.message); return; }
   if (!state.link) return;
+  state.link.transport.setPhase?.('drive');
   state.drive = newScan('drive', [], vehicle);
   state.wake = await navigator.wakeLock?.request('screen').catch(() => null);
   render();
@@ -376,6 +394,7 @@ async function finishDrive() {
   const { drive } = state;
   if (!drive) return null;
   state.drive = null;
+  state.link?.transport.setPhase?.('idle');
   state.wake?.release().catch(() => {});
   if (drive.rows.length) await keep(drive);
   return drive;
@@ -517,7 +536,8 @@ function carView() {
   const vin = state.scans.find((scan) => scan.vehicle?.vin)?.vehicle.vin;
   return [
     h('section', { class: 'card' }, h('h2', {}, 'Car details'), h('p', { class: 'muted' }, 'Used in the summary for your mechanic. Saved as you type, on this device only.'),
-      h('div', { class: 'fields' }, field('make', 'Make'), field('model', 'Model'), field('year', 'Year', { inputmode: 'numeric' }), field('odometer', 'Kilometres now', { inputmode: 'numeric' })),
+      h('div', { class: 'fields' }, field('make', 'Make'), field('model', 'Model'), field('year', 'Year', { inputmode: 'numeric' }), field('odometer', 'Kilometres now', { inputmode: 'numeric' }),
+        field('serviceDate', 'Last service date', { type: 'date' })),
       vin && h('p', { class: 'muted' }, `Vehicle number read from the car: ${vin}`)),
     h('section', { class: 'card' }, h('h2', {}, 'Your data'), h('p', {}, 'Scans stay in this browser and are not sent anywhere. Save a backup now and then, or use one to move scans between laptop and phone.'),
       h('div', { class: 'actions' }, button('Save a backup', download), filePicker('Restore a backup', '.json,application/json', restore))),

@@ -29,6 +29,11 @@ export const loadProfile = () => {
 };
 export const saveProfile = (profile) => localStorage.setItem('profile', JSON.stringify(profile));
 
+export const loadSymptoms = () => {
+  try { const saved = JSON.parse(localStorage.getItem('symptoms')); return Array.isArray(saved) ? saved : []; } catch { return []; }
+};
+export const saveSymptoms = (symptoms) => localStorage.setItem('symptoms', JSON.stringify(symptoms));
+
 export const makeBackup = async () => JSON.stringify({ app: 'obd-dashboard', version: 1, profile: loadProfile(), scans: await listScans() });
 
 export async function restoreBackup(text) {

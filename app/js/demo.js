@@ -1,7 +1,7 @@
 // A simulated car that answers with the same raw text a real scanner would.
 
 const PIDS = ['01', '03', '04', '05', '06', '07', '0B', '0C', '0D', '0E', '0F', '11', '14', '15', '1F', '20',
-  '21', '2F', '31', '40', '42'];
+  '21', '2F', '31', '40', '42', '4D', '4E'];
 
 export const DEMO_CARS = {
   healthy: { name: 'Healthy car', trimIdle: 1.5, trimHold: 1, volts: 14.1, rest: 12.6, coolant: 90, map: 33, wobble: 8 },
@@ -10,6 +10,10 @@ export const DEMO_CARS = {
     wobble: 75, stored: ['0171'], pending: ['0300'], light: true,
   },
   charging: { name: 'Weak alternator', trimIdle: 2, trimHold: 2, volts: 12.3, rest: 11.9, coolant: 89, map: 34, wobble: 15 },
+  speedo: {
+    name: 'Speedometer dead, warning light on', trimIdle: 2, trimHold: 1, volts: 14.1, rest: 12.5, coolant: 90, map: 34, wobble: 10,
+    stored: ['0500'], light: true, noSpeed: true,
+  },
   hot: {
     name: 'Overheating', trimIdle: 1, trimHold: 1, volts: 14, rest: 12.6, coolant: 113, map: 34, wobble: 12,
     stored: ['0217'], light: true,
@@ -35,7 +39,7 @@ export class DemoTransport {
     this.tick = 0;
   }
 
-  // The check-up tells the simulated driver what to do: 'off', 'idle' or 'hold'.
+  // The check-up tells the simulated driver what to do: 'off', 'idle', 'hold' or 'drive'.
   setPhase(phase) { this.phase = phase; }
 
   async send(command) {
@@ -72,18 +76,19 @@ export class DemoTransport {
     const { car } = this;
     const t = this.tick++ / 14;
     const on = phase !== 'off';
-    const hold = phase === 'hold';
+    const drive = phase === 'drive';
+    const hold = phase === 'hold' || drive;
     const wave = Math.sin(t * 1.7) * 0.6 + Math.sin(t * 4.1) * 0.4;
     switch (pid) {
       case '01': return `${hex((car.light ? 128 : 0) + (car.stored?.length ?? 0))}07E500`;
       case '03': return on ? '0200' : '0100';
-      case '04': return hex((on ? (hold ? 24 : 21) + wave * 2 : 0) * 2.55);
+      case '04': return hex((on ? (drive ? 58 : hold ? 24 : 21) + wave * 2 : 0) * 2.55);
       case '05': return hex(car.coolant + 40 + wave * 0.8);
       case '06': return hex((100 + (on ? wave * 3 : 0)) * 1.28);
       case '07': return hex((100 + (hold ? car.trimHold : car.trimIdle)) * 1.28);
-      case '0B': return hex(on ? (hold ? 29 : car.map) + wave : 97);
+      case '0B': return hex(on ? (drive ? 62 : hold ? 29 : car.map) + wave : 97);
       case '0C': return hex((on ? (hold ? 2500 + wave * 40 : 780 + wave * car.wobble * 1.6) : 0) * 4, 2);
-      case '0D': return '00';
+      case '0D': return hex(drive && !car.noSpeed ? 46 + wave * 6 : 0);
       case '0E': return hex((on ? (hold ? 30 : 11) + wave * 2 : 0) * 2 + 128);
       case '0F': return hex(38 + 40);
       case '11': return hex((hold ? 20 : 14) * 2.55);
@@ -92,8 +97,10 @@ export class DemoTransport {
       case '1F': return hex(on ? 900 + t : 0, 2);
       case '21': return hex(car.light ? 182 : 0, 2);
       case '2F': return hex(54 * 2.55);
-      case '31': return hex(4210, 2);
+      case '31': return hex(car.light ? 190 : 4210, 2);
       case '42': return hex((this.#volts() + wave * 0.04) * 1000, 2);
+      case '4D': return hex(car.light ? 340 : 0, 2);
+      case '4E': return hex(car.light ? 355 : 9000, 2);
       default: return null;
     }
   }

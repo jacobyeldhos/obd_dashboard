@@ -21,6 +21,7 @@ export const SYMPTOMS = {
   hot: { name: 'Runs hot', hidden: 'Check the coolant level when the engine is cold. Leaks and a fan that does not start need to be looked at directly.' },
   smell: { name: 'Petrol smell or smoke', hidden: 'A strong petrol smell can mean a leak. Do not drive, and have the fuel lines checked at once.' },
   battery: { name: 'Battery or electrical trouble', hidden: 'An old battery can show a good voltage and still fail. Workshops can do a load test in minutes.' },
+  speedo: { name: 'Speedometer not working', hidden: 'To narrow it down, record a short drive on the Live screen. If the scanner sees your speed but the needle stays dead, the fault is in the speedometer or its wiring, not the sensor.' },
   noise: { name: 'Strange noise', hidden: 'A scanner cannot hear noises. Note when it happens (turning, braking, over bumps, with speed) and tell a mechanic.' },
 };
 
@@ -36,6 +37,7 @@ const spread = (values) => {
   return sorted[Math.floor(sorted.length * 0.9)] - sorted[Math.floor(sorted.length * 0.1)];
 };
 const MIN_ROWS = 5;
+const DRIVEN = ['drive', 'import'];
 const WARM = 75;
 
 export const isRunning = (row) => row.rpm > 300;
@@ -168,11 +170,12 @@ function checkFuel(m, out) {
   }
 }
 
-function checkIdle(m, out) {
+function checkIdle(m, out, driven) {
   if (m.idleRpm === undefined) return;
   const evidence = `${round(m.idleRpm)} rpm at rest, varying by ${round(m.idleWobble)} rpm`;
   const related = ['idle', 'stall', 'jerk'];
-  if (m.idleWobble > 100) {
+  // On a drive the engine speed falls every time the car stops, so only a parked check-up can judge this.
+  if (m.idleWobble > 100 && !driven) {
     out.push(finding('watch', 'idle', 'The engine speed is unsteady at rest',
       'A warm engine should hold its speed within about 50 rpm. The A/C switching on and off can also cause this.',
       'Repeat with the A/C off. If it is still unsteady, ask for spark plugs, air leaks and a dirty throttle body to be checked.', evidence, related));
@@ -212,6 +215,28 @@ function checkOxygen(m, out) {
       'Ask for the sensor signal to be checked before you replace it.', evidence, ['mileage', 'smell']));
   } else {
     out.push(finding('ok', 'oxygen', 'Front oxygen sensor', 'The sensor reacts as it should.', '', evidence, ['mileage']));
+  }
+}
+
+// Only a drive can show whether the computer sees road speed.
+function checkSpeed(rows, symptoms, out) {
+  const speeds = pick(rows, 'speed');
+  if (!speeds.length) return;
+  const top = Math.max(...speeds);
+  // Revving while parked hardly loads the engine, so this much load means the car was really pulling.
+  const pulling = rows.filter((r) => r.rpm > 1800 && r.load > 45 && r.speed !== undefined);
+  if (top === 0 && pulling.length >= 8) {
+    out.push(finding('soon', 'speed', 'The car\'s computer does not see any road speed',
+      'The engine was clearly pulling the car, yet the speed signal stayed at zero. The problem is before the computer: the speed sensor, its plug or its wiring. On some cars a faulty speedometer can also block the signal.',
+      'Ask for the plug on the speed sensor, usually on the gearbox, to be checked first.',
+      `0 km/h for the whole drive, with the engine up to ${round(Math.max(...pick(rows, 'rpm')))} rpm`, ['speedo']));
+  } else if (top > 10 && symptoms.includes('speedo')) {
+    out.push(finding('soon', 'speed', 'The speed signal works, so the speedometer itself is the suspect',
+      'The engine computer saw the car\'s speed during this drive. If the needle stayed dead, the sensor is probably fine.',
+      'Ask for the instrument cluster, its plug and its fuse to be checked, before paying for a speed sensor.',
+      `The computer saw up to ${round(top)} km/h`, ['speedo']));
+  } else if (top > 10) {
+    out.push(finding('ok', 'speed', 'Road speed signal', 'The engine computer sees how fast the car moves.', '', `Up to ${round(top)} km/h`, ['speedo']));
   }
 }
 
@@ -261,14 +286,15 @@ function checkCodes(vehicle, out) {
   }
 }
 
-export function analyse({ rows, vehicle }) {
+export function analyse({ rows, vehicle, kind, symptoms = [] }) {
   const metrics = measure(rows);
   const findings = [];
   checkCodes(vehicle, findings);
   checkCoolant(metrics, findings);
   checkVoltage(metrics, findings);
   checkFuel(metrics, findings);
-  checkIdle(metrics, findings);
+  checkIdle(metrics, findings, DRIVEN.includes(kind));
+  if (DRIVEN.includes(kind)) checkSpeed(rows, symptoms, findings);
   checkVacuum(metrics, findings);
   checkOxygen(metrics, findings);
   findings.sort((a, b) => LEVELS[b.level].rank - LEVELS[a.level].rank);
@@ -293,6 +319,34 @@ export function headline({ level, problems }) {
     info: 'Not enough information for a verdict',
     ok: 'No problems found',
   }[level];
+}
+
+const engineTime = (minutes) => (minutes < 120 ? `${minutes} minutes` : `${Math.round(minutes / 60)} hours`);
+
+// What the car itself remembers about when a fault began. It can support or rule out a date, never a motive.
+export function timeline({ vehicle }, { serviceDate } = {}) {
+  if (!vehicle) return null;
+  const { stored, status, freeze, kmWithLight, kmSinceCleared, minutesWithLight, minutesSinceCleared } = vehicle;
+  if (!status?.light && !stored.codes.length) return null;
+  const since = (minutes, km) => [minutes !== undefined && `${engineTime(minutes)} of engine running`, km !== undefined && `${km} km`].filter(Boolean).join(', or ');
+  const facts = [];
+  const lit = since(minutesWithLight, kmWithLight);
+  if (status?.light && lit) facts.push(['Warning light has been on for', lit]);
+  const cleared = since(minutesSinceCleared, kmSinceCleared);
+  if (cleared) facts.push(['Fault memory was last erased', `${cleared} ago`]);
+  if (freeze) {
+    const at = ['speed', 'rpm', 'coolant'].filter((key) => freeze.values[key] !== undefined).map((key) => withUnit(key, freeze.values[key]));
+    if (at.length) facts.push([`When ${freeze.code} was recorded`, at.join(', ')]);
+  }
+  const service = serviceDate ? new Date(`${serviceDate}T00:00`) : null;
+  if (service && !Number.isNaN(service.getTime())) facts.push(['Your last service', service.toLocaleDateString()]);
+  const noSpeed = stored.codes.some((code) => /^P050[0-3]$/.test(code));
+  return {
+    facts,
+    known: Boolean(lit && status?.light) || Boolean(cleared),
+    warning: noSpeed && (kmWithLight !== undefined || kmSinceCleared !== undefined)
+      ? 'The speed signal is faulty, so the distances may be too low. Trust the engine running time more.' : '',
+  };
 }
 
 // Verdict for a single live reading, given the rest of the same moment.
@@ -332,6 +386,8 @@ export function mechanicSummary(scan, profile = {}) {
   if (scan.symptoms?.length) lines.push(`What I notice: ${scan.symptoms.map((id) => SYMPTOMS[id].name.toLowerCase()).join(', ')}`, '');
   lines.push(problems.length ? 'Found:' : 'The scan found no problems.');
   for (const f of problems) lines.push(`- ${f.code ? `${f.code}: ` : ''}${f.title} (${f.evidence})`);
+  const history = timeline(scan, profile);
+  if (history?.facts.length) lines.push('', 'Timing, as remembered by the car:', ...history.facts.map(([name, value]) => `- ${name}: ${value}`));
   const fine = findings.filter((f) => f.level === 'ok');
   if (fine.length) lines.push('', 'Measured and normal:', ...fine.map((f) => `- ${f.title}: ${f.evidence}`));
   return lines.join('\n');

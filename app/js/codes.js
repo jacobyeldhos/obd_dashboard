@@ -93,9 +93,9 @@ const GROUPS = {
     action: 'Watch the temperature gauge, avoid heavy traffic, and have the fan, its fuse and its relay checked soon.',
   },
   speed: {
-    level: 'watch', symptoms: ['idle', 'stall'],
-    meaning: 'The road speed signal is missing or doubtful. The speedometer or gear changes may act up.',
-    action: 'Have the speed sensor and its wiring checked.',
+    level: 'soon', symptoms: ['speedo', 'idle', 'stall'],
+    meaning: 'The engine computer is not getting a proper road speed signal. This often goes together with a dead speedometer.',
+    action: 'Ask for the plug on the speed sensor, usually on the gearbox, to be checked first. A loose, dirty or damaged plug is a cheap fix. Then check the wiring, the sensor and the speedometer itself. Until it is fixed, judge your speed with care.',
   },
   idle: {
     level: 'watch', symptoms: ['idle', 'stall', 'mileage'],

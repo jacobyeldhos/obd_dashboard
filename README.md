@@ -25,6 +25,7 @@ To practise first, choose a simulated car on the same screen.
 | Screen | What it is for |
 |---|---|
 | Check-up | Fault codes, battery, charging, temperature, fuel mixture and a verdict |
+| Check-up: "When did this start?" | How long the light has been on and when codes were last erased, to compare with your last service |
 | Live | Readings as they happen, and recording a drive |
 | History | Saved scans, changes over time, and import of Torque or Car Scanner CSV logs |
 | My car | Car details, backup and restore |

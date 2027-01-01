@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { analyse, headline, mechanicSummary } from '../app/js/analysis.js';
+import { analyse, headline, mechanicSummary, timeline } from '../app/js/analysis.js';
 import { explainCode } from '../app/js/codes.js';
 import { parseCsv } from '../app/js/csv.js';
 import { DEMO_CARS, DemoTransport } from '../app/js/demo.js';
@@ -33,7 +33,37 @@ test('each simulated car gets the right verdict', async () => {
   assert.deepEqual(ids(charging), ['charging', 'battery']);
   const hot = analyse(await checkup('hot'));
   assert.equal(headline(hot), 'Do not drive until this is checked');
-  assert.equal(Object.keys(DEMO_CARS).length, 4);
+  assert.equal(Object.keys(DEMO_CARS).length, 5);
+});
+
+async function drive(car, symptoms) {
+  const transport = new DemoTransport(car, { delay: 0 });
+  const elm = new Elm(transport);
+  await elm.start();
+  transport.setPhase('drive');
+  const rows = [];
+  for (let i = 0; i < 30; i++) rows.push(await elm.readRow());
+  return { kind: 'drive', rows, vehicle: await elm.readVehicle(), symptoms, createdAt: 0 };
+}
+
+test('a drive tells a dead speed signal from a dead speedometer', async () => {
+  const find = (scan) => analyse(scan).findings.find((f) => f.id === 'speed');
+  assert.match(find(await drive('speedo', ['speedo'])).title, /does not see any road speed/);
+  assert.match(find(await drive('healthy', ['speedo'])).title, /speedometer itself/);
+  assert.equal(find(await drive('healthy', [])).level, 'ok');
+  const parked = await checkup('speedo');
+  assert.equal(find({ ...parked, kind: 'checkup' }), undefined);
+  assert.equal(find({ ...parked, kind: 'drive' }), undefined, 'revving while parked is not a drive');
+});
+
+test('timeline uses what the car remembers and doubts distance when speed is missing', async () => {
+  const history = timeline(await checkup('speedo'), { serviceDate: '2026-12-20' });
+  assert.match(JSON.stringify(history.facts), /6 hours of engine running/);
+  assert.match(history.warning, /distances may be too low/);
+  assert.equal(history.facts.at(-1)[0], 'Your last service');
+  assert.equal(timeline(await checkup('healthy')), null);
+  const bare = { light: true, count: 1, monitors: [] };
+  assert.equal(timeline({ vehicle: { status: bare, stored: { codes: ['P0500'] } } }).known, false);
 });
 
 test('a cold engine is not judged on fuel or engine speed', () => {

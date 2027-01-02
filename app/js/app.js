@@ -1,6 +1,6 @@
 import { analyse, headline, isRunning, judge, LEVELS, mechanicSummary, SYMPTOMS, timeline } from './analysis.js';
 import { lineChart } from './chart.js';
-import { parseCsv } from './csv.js';
+import { parseCsv, toCsv } from './csv.js';
 import { DEMO_CARS, DemoTransport } from './demo.js';
 import { h } from './dom.js';
 import { Elm } from './elm.js';
@@ -38,6 +38,15 @@ const pill = (level, text = LEVELS[level].label) => h('span', { class: `pill ${l
   h('span', { class: 'mark', 'aria-hidden': 'true' }, LEVELS[level].icon), text);
 const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 const day = (ms) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const fileDate = (ms) => {
+  const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString();
+  return `${d.slice(0, 10)}-${d.slice(11, 16).replace(':', '')}`;
+};
+const download = (content, name, type) => {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  h('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+};
 const notify = (text, tone = 'error') => { state.message = text && { text, tone }; render(); };
 
 /* ---------- connection ---------- */
@@ -333,18 +342,22 @@ function readingsSection(rows) {
   const keys = Object.keys(SIGNALS).filter((key) => !SIGNALS[key].hidden && rows.some((row) => row[key] !== undefined));
   if (!keys.length) return null;
   const start = rows[0].t;
-  // Long drives are thinned for drawing only. The table uses every reading.
+  // Long drives are thinned for drawing only. The table and the export use every reading.
   const every = Math.ceil(rows.length / 400);
-  const drawn = rows.filter((_, i) => i % every === 0);
+  const drawn = rows.flatMap((row, i) => {
+    // Nothing was measured between two steps of a check-up, so the line breaks there.
+    const gap = i > 0 && row.t - rows[i - 1].t > 6000;
+    return [...(gap ? [{ t: row.t }] : []), ...(gap || i % every === 0 ? [row] : [])];
+  });
   return h('details', { class: 'readings' }, h('summary', {}, 'All readings and charts'),
     h('div', { class: 'scroll' }, h('table', {},
-      h('thead', {}, h('tr', {}, ['Reading', 'Lowest', 'Middle', 'Highest', 'What it is'].map((t) => h('th', { scope: 'col' }, t)))),
+      h('thead', {}, h('tr', {}, ['Reading', 'Lowest', 'Middle', 'Highest'].map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, keys.map((key) => {
         const sorted = rows.map((row) => row[key]).filter((v) => v !== undefined).sort((a, b) => a - b);
         return h('tr', {}, h('th', { scope: 'row' }, SIGNALS[key].name),
-          [sorted[0], sorted[sorted.length >> 1], sorted.at(-1)].map((v) => h('td', { class: 'num' }, withUnit(key, v))), h('td', {}, SIGNALS[key].plain));
+          [sorted[0], sorted[sorted.length >> 1], sorted.at(-1)].map((v) => h('td', { class: 'num' }, withUnit(key, v))));
       })))),
-    h('div', { class: 'grid two' }, keys.map((key) => h('article', { class: 'card' }, h('h3', {}, chartTitle(key)),
+    h('div', { class: 'grid two' }, keys.map((key) => h('article', { class: 'card' }, h('h3', {}, chartTitle(key)), h('p', { class: 'muted' }, SIGNALS[key].plain),
       lineChart({ points: drawn.map((row) => ({ x: row.t - start, y: row[key] })), ...chartOptions(key) })))));
 }
 
@@ -363,10 +376,21 @@ function scanView(scan) {
   const copy = async () => {
     try { await navigator.clipboard.writeText(mechanicSummary(scan, state.profile)); copied.textContent = 'Copied'; } catch { copied.textContent = 'Copying was blocked by the browser'; }
   };
+  const car = [state.profile.make, state.profile.model, state.profile.year].filter(Boolean).join(' ');
+  const saveReadings = () => download(toCsv(scan.rows), `car-readings-${fileDate(scan.createdAt)}.csv`, 'text/csv');
+  const print = () => {
+    const { title } = document;
+    document.title = `car-report-${fileDate(scan.createdAt)}`;
+    for (const details of view.querySelectorAll('details')) details.open = true;
+    addEventListener('afterprint', () => { document.title = title; }, { once: true });
+    window.print();
+  };
   const back = () => { state.open = null; render(); };
   return [
-    h('div', { class: 'actions' }, button(state.openFrom === 'history' ? 'Back to history' : 'Done', back), button('Copy summary for a mechanic', copy), copied),
+    h('div', { class: 'actions' }, button(state.openFrom === 'history' ? 'Back to history' : 'Done', back), button('Copy summary for a mechanic', copy),
+      scan.rows.length > 0 && button('Save all readings (CSV)', saveReadings), button('Full report with charts (PDF)', print), copied),
     scan.demo && h('p', { class: 'note' }, 'This is a simulated car. The result is not saved.'),
+    (car || scan.odometer) && h('p', { class: 'print-only' }, [car, scan.odometer && `${scan.odometer} km`].filter(Boolean).join(', ')),
     h('section', { class: `verdict ${level}` },
       h('span', { class: 'mark', 'aria-hidden': 'true' }, LEVELS[level].icon),
       h('div', {}, h('h2', {}, headline(result)),
@@ -527,11 +551,7 @@ function carView() {
       state.profile = { ...state.profile, [key]: event.target.value.trim() };
       store.saveProfile(state.profile);
     } }));
-  const download = async () => {
-    const url = URL.createObjectURL(new Blob([await store.makeBackup()], { type: 'application/json' }));
-    h('a', { href: url, download: `obd-backup-${new Date().toISOString().slice(0, 10)}.json` }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-  };
+  const backup = async () => download(await store.makeBackup(), `obd-backup-${fileDate(Date.now())}.json`, 'application/json');
   const restore = async (text) => {
     const count = await store.restoreBackup(text);
     state.scans = await store.listScans();
@@ -545,7 +565,7 @@ function carView() {
         field('serviceDate', 'Last service date', { type: 'date' })),
       vin && h('p', { class: 'muted' }, `Vehicle number read from the car: ${vin}`)),
     h('section', { class: 'card' }, h('h2', {}, 'Your data'), h('p', {}, 'Scans stay in this browser and are not sent anywhere. Save a backup now and then, or use one to move scans between laptop and phone.'),
-      h('div', { class: 'actions' }, button('Save a backup', download), filePicker('Restore a backup', '.json,application/json', restore))),
+      h('div', { class: 'actions' }, button('Save a backup', backup), filePicker('Restore a backup', '.json,application/json', restore))),
     h('section', { class: 'card' }, h('h2', {}, 'Good to know'), h('ul', {},
       h('li', {}, 'Unplug the scanner when you are done. Left in for days it can drain the battery.'),
       h('li', {}, 'This dashboard only reads. It cannot erase codes or change anything in the car.'),

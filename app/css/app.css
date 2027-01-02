@@ -124,3 +124,23 @@ thead th { color: var(--soft); font-weight: 500; white-space: nowrap; }
 .facts { margin: 0; display: grid; grid-template-columns: fit-content(45%) 1fr; align-items: baseline; gap: .5rem 1.5rem; }
 .facts dt { color: var(--soft); font-size: .9rem; }
 .facts dd { margin: 0; font-weight: 600; }
+select { max-width: 100%; }
+.print-only { display: none; }
+
+@media print {
+  :root {
+    color-scheme: light;
+    --page: #fff; --surface: #fff; --ink: #191919; --soft: #555; --line: #ddd; --axis: #aaa; --accent: #2370cd; --series: #257de0; --wash: #fff;
+  }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  body { font-size: 11pt; }
+  header, .actions, summary { display: none; }
+  .print-only { display: block; font-weight: 600; }
+  main { padding: 0; max-width: none; gap: .8rem; }
+  .card { padding: .8rem; }
+  .card, .verdict, tr { break-inside: avoid; }
+  .card.fine { break-inside: auto; }
+  .fine li { break-inside: avoid; }
+  h2 { break-after: avoid; }
+  .grid.two { grid-template-columns: 1fr 1fr; }
+}

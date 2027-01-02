@@ -326,13 +326,18 @@ const engineTime = (minutes) => (minutes < 120 ? `${minutes} minutes` : `${Math.
 // What the car itself remembers about when a fault began. It can support or rule out a date, never a motive.
 export function timeline({ vehicle }, { serviceDate } = {}) {
   if (!vehicle) return null;
-  const { stored, status, freeze, kmWithLight, kmSinceCleared, minutesWithLight, minutesSinceCleared } = vehicle;
+  const { stored, status, freeze, kmWithLight, kmSinceCleared, minutesWithLight, minutesSinceCleared, warmupsSinceCleared } = vehicle;
   if (!status?.light && !stored.codes.length) return null;
-  const since = (minutes, km) => [minutes !== undefined && `${engineTime(minutes)} of engine running`, km !== undefined && `${km} km`].filter(Boolean).join(', or ');
+  const noSpeed = stored.codes.some((code) => /^P050[0-3]$/.test(code));
+  // Without road speed the distance counters stand still, so a zero there says nothing about time.
+  const stuck = noSpeed && kmSinceCleared === 0;
+  const since = (minutes, km, warmups) => [minutes !== undefined && `${engineTime(minutes)} of engine running`,
+    warmups !== undefined && `${warmups}${warmups === 255 ? ' or more' : ''} engine warm-up${warmups === 1 ? '' : 's'}`,
+    km !== undefined && !(noSpeed && km === 0) && `${km} km`].filter(Boolean).join(', or ');
   const facts = [];
   const lit = since(minutesWithLight, kmWithLight);
   if (status?.light && lit) facts.push(['Warning light has been on for', lit]);
-  const cleared = since(minutesSinceCleared, kmSinceCleared);
+  const cleared = since(minutesSinceCleared, kmSinceCleared, warmupsSinceCleared);
   if (cleared) facts.push(['Fault memory was last erased', `${cleared} ago`]);
   if (freeze) {
     const at = ['speed', 'rpm', 'coolant'].filter((key) => freeze.values[key] !== undefined).map((key) => withUnit(key, freeze.values[key]));
@@ -340,12 +345,13 @@ export function timeline({ vehicle }, { serviceDate } = {}) {
   }
   const service = serviceDate ? new Date(`${serviceDate}T00:00`) : null;
   if (service && !Number.isNaN(service.getTime())) facts.push(['Your last service', service.toLocaleDateString()]);
-  const noSpeed = stored.codes.some((code) => /^P050[0-3]$/.test(code));
+  if (stuck) facts.push(['Distance counted since then', '0 km (counter is not moving)']);
   return {
     facts,
     known: Boolean(lit && status?.light) || Boolean(cleared),
-    warning: noSpeed && (kmWithLight !== undefined || kmSinceCleared !== undefined)
-      ? 'The speed signal is faulty, so the distances may be too low. Trust the engine running time more.' : '',
+    warning: stuck
+      ? 'The distance counter has stood at 0 km since the fault memory was last erased. That suggests the speed signal was already missing then and has not worked since. Erasing codes or disconnecting the battery, for example during a service, resets this memory.'
+      : noSpeed && (kmWithLight || kmSinceCleared) ? 'The speed signal is faulty, so the distances may be too low. Trust the engine running time more.' : '',
   };
 }
 
@@ -388,6 +394,9 @@ export function mechanicSummary(scan, profile = {}) {
   for (const f of problems) lines.push(`- ${f.code ? `${f.code}: ` : ''}${f.title} (${f.evidence})`);
   const history = timeline(scan, profile);
   if (history?.facts.length) lines.push('', 'Timing, as remembered by the car:', ...history.facts.map(([name, value]) => `- ${name}: ${value}`));
+  if (history?.warning) lines.push(`- ${history.warning}`);
+  const notes = findings.filter((f) => f.level === 'info');
+  if (notes.length) lines.push('', 'Also:', ...notes.map((f) => `- ${f.title} (${f.evidence})`));
   const fine = findings.filter((f) => f.level === 'ok');
   if (fine.length) lines.push('', 'Measured and normal:', ...fine.map((f) => `- ${f.title}: ${f.evidence}`));
   return lines.join('\n');

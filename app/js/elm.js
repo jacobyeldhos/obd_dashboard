@@ -207,14 +207,15 @@ export class Elm {
     const number = async (pid) => {
       if (!this.supported.has(pid)) return undefined;
       const b = await this.#bytes('01', pid);
-      return b?.length >= 2 ? b[0] * 256 + b[1] : undefined;
+      return b?.length ? b.reduce((total, byte) => total * 256 + byte, 0) : undefined;
     };
     return {
       status: status?.length >= 4 ? decodeStatus(status) : null,
       stored, pending, permanent,
       kmWithLight: await number('21'),
       kmSinceCleared: await number('31'),
-      // These two count engine running time, so they work even when road speed is missing.
+      // These do not depend on distance, so they work even when road speed is missing.
+      warmupsSinceCleared: await number('30'),
       minutesWithLight: await number('4D'),
       minutesSinceCleared: await number('4E'),
       freeze: stored.codes.length ? await this.#readFreezeFrame() : null,

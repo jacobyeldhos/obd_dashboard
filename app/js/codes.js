@@ -59,8 +59,8 @@ const GROUPS = {
   },
   knock: {
     level: 'watch', symptoms: ['power', 'mileage'],
-    meaning: 'The sensor that listens for harmful knocking in the engine is not giving a proper signal. The computer plays safe and may reduce power.',
-    action: 'Use good fuel. Ask for the knock sensor and its wiring to be checked.',
+    meaning: 'The sensor that listens for harmful knocking in the engine is not giving a proper signal. The computer plays safe, which can cost power and mileage.',
+    action: 'Ask for the plug and wiring of the knock sensor to be checked first, and that the sensor is bolted on tightly. Use good fuel. If you hear a metallic rattle when you accelerate, ease off and have it checked soon.',
   },
   position: {
     level: 'soon', symptoms: ['start', 'stall', 'jerk'],

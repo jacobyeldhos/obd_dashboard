@@ -1,7 +1,7 @@
 // A simulated car that answers with the same raw text a real scanner would.
 
 const PIDS = ['01', '03', '04', '05', '06', '07', '0B', '0C', '0D', '0E', '0F', '11', '14', '15', '1F', '20',
-  '21', '2F', '31', '40', '42', '4D', '4E'];
+  '21', '2F', '30', '31', '40', '42', '4D', '4E'];
 
 export const DEMO_CARS = {
   healthy: { name: 'Healthy car', trimIdle: 1.5, trimHold: 1, volts: 14.1, rest: 12.6, coolant: 90, map: 33, wobble: 8 },
@@ -97,6 +97,7 @@ export class DemoTransport {
       case '1F': return hex(on ? 900 + t : 0, 2);
       case '21': return hex(car.light ? 182 : 0, 2);
       case '2F': return hex(54 * 2.55);
+      case '30': return hex(car.light ? 9 : 120);
       case '31': return hex(car.light ? 190 : 4210, 2);
       case '42': return hex((this.#volts() + wave * 0.04) * 1000, 2);
       case '4D': return hex(car.light ? 340 : 0, 2);

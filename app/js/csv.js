@@ -1,5 +1,7 @@
-// Reads drives recorded by phone apps: Torque (one column per reading) and
+// Exports scans, and reads drives recorded by phone apps: Torque (one column per reading) and
 // Car Scanner (one line per reading). Location columns are never kept.
+
+import { SIGNALS } from './signals.js';
 
 const MATCHERS = [
   ['rpm', /engine rpm|^rpm|revolutions/i],
@@ -17,7 +19,9 @@ const MATCHERS = [
   ['fuelLevel', /fuel level/i],
   ['runTime', /run time since engine start|time since engine start/i],
 ];
-const matchSignal = (name) => (/bank ?2/i.test(name) ? undefined : MATCHERS.find(([, test]) => test.test(name.trim()))?.[0]);
+const title = ({ name, unit }) => (unit ? `${name} (${unit})` : name);
+const OWN_TITLES = new Map(Object.entries(SIGNALS).map(([key, signal]) => [title(signal), key]));
+const matchSignal = (name) => OWN_TITLES.get(name.trim()) ?? (/bank ?2/i.test(name) ? undefined : MATCHERS.find(([, test]) => test.test(name.trim()))?.[0]);
 
 const toMetric = (key, value, unit) => {
   if (/°?F$/.test(unit)) return (value - 32) / 1.8;
@@ -101,4 +105,13 @@ export function parseCsv(text) {
   const rows = (isLong ? parseLong : parseWide)(body, separator, header);
   if (!rows.length) throw new Error('No readings recognised. Export a CSV log from Torque or Car Scanner, in English.');
   return rows;
+}
+
+// Every reading of a scan, one line per moment. Opens in a spreadsheet and can be imported again.
+export function toCsv(rows) {
+  const keys = Object.keys(SIGNALS).filter((key) => rows.some((row) => row[key] !== undefined));
+  const lines = rows.map((row) => [new Date(row.t).toISOString(), ((row.t - rows[0].t) / 1000).toFixed(1),
+    ...keys.map((key) => (row[key] === undefined ? '' : Number(row[key].toFixed(3))))].join(','));
+  const header = ['Date and time', 'Seconds', ...keys.map((key) => title(SIGNALS[key]))];
+  return `\uFEFF${[header.map((text) => `"${text}"`).join(','), ...lines].join('\r\n')}\r\n`;
 }

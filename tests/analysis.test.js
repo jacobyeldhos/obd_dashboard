@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { analyse, headline, mechanicSummary, timeline } from '../app/js/analysis.js';
 import { explainCode } from '../app/js/codes.js';
-import { parseCsv } from '../app/js/csv.js';
+import { parseCsv, toCsv } from '../app/js/csv.js';
 import { DEMO_CARS, DemoTransport } from '../app/js/demo.js';
 import { Elm } from '../app/js/elm.js';
 
@@ -119,6 +119,27 @@ test('Car Scanner file', () => {
   const rows = parseCsv('"SECONDS";"PID";"VALUE";"UNITS";\n"100.1";"Engine RPM";"800";"rpm";\n"100.4";"Vehicle speed";"0";"km/h";\n'
     + '"101.2";"Engine RPM";"820";"rpm";\n"101.5";"Engine coolant temperature";"88";"℃";\n');
   assert.deepEqual(rows, [{ rpm: 800, speed: 0, t: 100000 }, { rpm: 820, speed: 0, coolant: 88, t: 101000 }]);
+});
+
+test('exported readings can be imported again unchanged', async () => {
+  const { rows } = await checkup('healthy');
+  rows.forEach((row, i) => { row.t = 1767330000000 + i * 1000; });
+  delete rows[3].coolant;
+  const back = parseCsv(toCsv(rows));
+  assert.equal(back.length, rows.length);
+  assert.deepEqual(Object.keys(back[0]).sort(), Object.keys(rows[0]).sort());
+  assert.equal(back[3].coolant, undefined);
+  for (const key of Object.keys(rows[9])) assert.ok(Math.abs(back[9][key] - rows[9][key]) < 0.001, key);
+});
+
+test('a distance counter stuck at zero is explained, not shown as a distance', async () => {
+  const scan = await checkup('speedo');
+  const vehicle = { ...scan.vehicle, kmWithLight: 0, kmSinceCleared: 0, minutesWithLight: undefined, minutesSinceCleared: undefined, warmupsSinceCleared: undefined };
+  const history = timeline({ vehicle });
+  assert.equal(history.known, false);
+  assert.match(history.warning, /already missing/);
+  assert.ok(!history.facts.some(([name]) => /light has been on|last erased/.test(name)));
+  assert.match(JSON.stringify(timeline({ vehicle: { ...vehicle, warmupsSinceCleared: 9 } }).facts), /9 engine warm-ups ago/);
 });
 
 test('a file with nothing useful is refused', () => {

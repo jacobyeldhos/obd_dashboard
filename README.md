@@ -30,6 +30,7 @@ To practise first, choose a simulated car on the same screen.
 | Check-up: "When did this start?" | How long the light has been on and when codes were last erased, to compare with your last service |
 | Live | Readings as they happen, and recording a drive |
 | History | Saved scans, changes over time, and import of Torque or Car Scanner CSV logs |
+| Any result | Copy a summary for a mechanic, save all readings as CSV, or save the full report with charts as PDF |
 | My car | Car details, backup and restore |
 
 ## Use it on an Android phone
